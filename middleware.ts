@@ -1,17 +1,18 @@
 // middleware.ts
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { verifyJwt } from '@/lib/auth-enhanced';
+import { verifyJWT } from '@/lib/auth';
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Define protected routes with their required roles
-  const protectedRoutes = {
+  const protectedRoutes: Record<string, string[]> = {
     '/api/me': [], // Any authenticated user
     '/api/files': [], // Any authenticated user
     '/api/auth/totp': [], // Any authenticated user
     '/api/admin': ['ADMIN'], // Admin only
+    '/dashboard/provider': ['PROVIDER', 'ADMIN'], // Provider and Admin
   };
 
   // Check if path matches any protected route
@@ -35,8 +36,13 @@ export function middleware(req: NextRequest) {
     }
 
     try {
-      const payload = verifyJwt(token);
+      const payload = verifyJWT(token);
       
+      //Check if payload is exists before accessing its properties
+      if (!payload) {
+        return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+      }
+
       // Check role requirements
       const requiredRoles = protectedRoutes[matchedRoute as keyof typeof protectedRoutes];
       if (requiredRoles.length > 0 && !requiredRoles.includes(payload.role)) {

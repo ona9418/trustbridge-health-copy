@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
-import { verifyJwt, generateJWT, verifyTotpCode } from "@/lib/auth";
+import { verifyJWT, generateJWT, verifyTotpCode } from "@/lib/auth";
 import { TotpVerifySchema } from "@/lib/validations/auth";
 import { AuditLogger } from "@/lib/audit";
 import {
@@ -44,7 +44,8 @@ export async function POST(req: Request) {
     // Get temp token from Authorization header or cookie
     let tempToken = req.headers.get("authorization")?.replace("Bearer ", "");
     if (!tempToken) {
-      tempToken = cookies().get("token")?.value;
+      const cookieStore = await cookies();
+      tempToken = cookieStore.get("token")?.value;
     }
 
     if (!tempToken) {
@@ -54,9 +55,13 @@ export async function POST(req: Request) {
     // Verify temp token
     let payload;
     try {
-      payload = verifyJwt(tempToken);
+      payload = verifyJWT(tempToken);
     } catch (error) {
       return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
+    }
+
+    if (!payload || typeof payload == 'string') {
+      return NextResponse.json({ error: "Invalid token payload" }, { status: 401 });
     }
 
     // Check if 2FA is already verified
@@ -122,7 +127,8 @@ export async function POST(req: Request) {
     const newToken = generateJWT(user, true);
 
     const isProd = process.env.NODE_ENV === "production";
-    cookies().set("token", newToken, {
+    const cookieStore = await cookies();
+    cookieStore.set("token", newToken, {
       httpOnly: true,
       sameSite: "strict",
       secure: isProd,
