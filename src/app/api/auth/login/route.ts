@@ -78,10 +78,20 @@ export async function POST(req: NextRequest) {
 
     // Handle successful login
     await handleSuccessfulLogin(user.id);
-    await AuditLogger.logLogin(user.id, true, ip, getUserAgent(req));
+    await AuditLogger.logLogin(user.id, true, ip, userAgent);
 
-    // Set httpOnly cookie
-    const response = NextResponse.json({
+    const token = generateJWT(user, true);
+
+    const isProd = process.env.NODE_ENV === "production";
+    cookies().set("token", token, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: isProd,
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+    });
+
+    return NextResponse.json({
       token,
       user: {
         id: user.id,
@@ -91,35 +101,9 @@ export async function POST(req: NextRequest) {
         twoFactorEnabled: user.twoFactorEnabled,
       },
     });
-
-    response.cookies.set('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
-
-    return response;
-  } catch (error: any) {
-    if (error.name === 'ZodError') {
-      return NextResponse.json(
-        { error: error.errors[0].message },
-        { status: 400 }
-      );
-    }
-
-    if (error.message?.includes('locked')) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 403 }
-      );
-    }
-
-    console.error('Login error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Login failed' },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("[/api/auth/login] error:", error);
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }
 

@@ -1,17 +1,23 @@
-// src/app/api/auth/totp/verify/route.ts
-import { NextRequest, NextResponse } from 'next/server';
-import { getCurrentUserFromRequest } from '@/lib/auth';
-import { verifyTotpCode } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
-import { AuditLogger } from '@/lib/audit';
-import { getClientIP, getUserAgent } from '@/lib/rateLimit';
-import { TotpVerifySchema } from '@/lib/validations/auth';
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { cookies } from "next/headers";
+import { verifyJWT, generateJWT, verifyTotpCode } from "@/lib/auth";
+import { TotpVerifySchema } from "@/lib/validations/auth";
+import { AuditLogger } from "@/lib/audit";
+import {
+  twoFactorLimiter,
+  handleFailedLogin,
+  handleSuccessfulLogin,
+  getClientIP,
+  getUserAgent,
+} from "@/lib/rateLimit";
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
-    const user = await getCurrentUserFromRequest(req);
+    const ip = getClientIP(req);
+    const userAgent = getUserAgent(req);
 
-    if (!user) {
+    if (!userAgent) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 401 }
@@ -23,7 +29,7 @@ export async function POST(req: NextRequest) {
 
     // Get user with TOTP secret
     const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
+      where: { id: userAgent.id },
       select: { totpSecret: true },
     });
 
@@ -34,26 +40,90 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verify TOTP code
-    const isValid = verifyTotpCode(dbUser.totpSecret, validated.totpCode);
+    const { totpCode } = parsed.data;
 
-    if (!isValid) {
-      await AuditLogger.logTwoFactorVerify(user.id, false, getClientIP(req), getUserAgent(req));
-      return NextResponse.json(
-        { error: 'Invalid TOTP code' },
-        { status: 401 }
-      );
+    // Get temp token from Authorization header or cookie
+    let tempToken = req.headers.get("authorization")?.replace("Bearer ", "");
+    if (!tempToken) {
+      tempToken = cookies().get("token")?.value;
+    }
+
+    if (!tempToken) {
+      return NextResponse.json({ error: "No authentication token provided" }, { status: 401 });
+    }
+
+    // Verify temp token
+    let payload;
+    try {
+      payload = verifyJWT(tempToken);
+    } catch (error) {
+      return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
+    }
+
+    // Check if 2FA is already verified
+    if (payload.twoFactorVerified) {
+      return NextResponse.json({ error: "2FA already verified" }, { status: 400 });
     }
 
     // Enable 2FA
     await prisma.user.update({
-      where: { id: user.id },
+      where: { id: userAgent.id },
       data: {
         twoFactorEnabled: true,
       },
     });
 
-    await AuditLogger.logTwoFactorVerify(user.id, true, getClientIP(req), getUserAgent(req));
+    if (!userAgent) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (!userAgent.twoFactorEnabled || !userAgent.totpSecret) {
+      return NextResponse.json({ error: "2FA not enabled for this user" }, { status: 400 });
+    }
+
+    let isValidCode = false;
+    let usedBackupCode = false;
+
+    // First try TOTP verification
+    if (verifyTotpCode(userAgent.totpSecret, totpCode)) {
+      isValidCode = true;
+    } else {
+      // Try backup codes
+      const backupCodeIndex = user.backupCodes.indexOf(totpCode.toUpperCase());
+      if (backupCodeIndex !== -1) {
+        isValidCode = true;
+        usedBackupCode = true;
+
+        // Remove used backup code
+        const updatedBackupCodes = userAgent.backupCodes.filter((_, index) => index !== backupCodeIndex);
+        await prisma.user.update({
+          where: { id: userAgent.id },
+          data: { backupCodes: updatedBackupCodes },
+        });
+      }
+    }
+
+    if (!isValidCode) {
+      await handleFailedLogin(userAgent.id, ip, userAgent);
+      await AuditLogger.logTwoFactorVerify(userAgent.id, false, ip, userAgent);
+      return NextResponse.json({ error: "Invalid 2FA code" }, { status: 401 });
+    }
+
+    // Successful 2FA verification
+    await handleSuccessfulLogin(userAgent.id);
+    await AuditLogger.logTwoFactorVerify(userAgent.id, true, ip, userAgent);
+
+    // Generate new token with 2FA verified
+    const newToken = generateJWT(userAgent, true);
+
+    const isProd = process.env.NODE_ENV === "production";
+    cookies().set("token", newToken, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: isProd,
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+    });
 
     return NextResponse.json({
       success: true,
