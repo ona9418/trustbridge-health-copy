@@ -1,35 +1,28 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 
-const ADMIN_CREDENTIALS = { email: "admin@trustbridge.health", password: "AdminPass123!" };
-const USER_CREDENTIALS = { email: "john.doe@example.com", password: "PatientPass123!" };
-
-async function loginAs(page: Page, email: string, password: string) {
+async function loginAs(page, email: string, password: string) {
   // Use your existing API to obtain a token cookie
   const res = await page.request.post("/api/auth/login", {
     data: { email, password },
   });
-
-  if(!res.ok()){
-    console.error(`Login failed for ${email}: ${await res.text()}`);
-  }
   expect(res.ok()).toBeTruthy();
   const body = await res.json();
   expect(body?.token).toBeTruthy();
-  
+  // Set HttpOnly cookie indirectly by visiting a small page that sets it,
+  // or more simply, rely on server setting the cookie on login endpoint.
+  // If your login endpoint sets the cookie, instead just call it via `page.goto` to set.
   await page.context().addCookies([{
     name: "token",
     value: body.token,
-    url: new URL(page.url()).origin,
+    url: page.url().startsWith("http") ? new URL(page.url()).origin : "http://localhost:3000",
     httpOnly: true,
   }]);
-
-  return body.user;
 }
 
 test.describe("Admin Users Dashboard", () => {
   test("non-admin is redirected to /", async ({ page }) => {
     // Arrange: login as a regular user
-    await loginAs(page, USER_CREDENTIALS.email, USER_CREDENTIALS.password);
+    await loginAs(page, "basic2@example.com", "Password123!");
     // Act:
     await page.goto("/admin/users");
     // Assert:
@@ -37,7 +30,7 @@ test.describe("Admin Users Dashboard", () => {
   });
 
   test("admin can list, search, paginate, sort, and edit roles", async ({ page }) => {
-    await loginAs(page, ADMIN_CREDENTIALS.email, ADMIN_CREDENTIALS.password);
+    await loginAs(page, "admin@example.com", "Password123!"); // ensure this exists in your seed
 
     await page.goto("/admin/users");
     await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();

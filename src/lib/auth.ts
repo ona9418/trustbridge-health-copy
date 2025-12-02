@@ -25,7 +25,6 @@ export interface User {
   role: string;
   twoFactorEnabled: boolean;
   twoFactorSecret?: string;
-  twoFactorVerified?: boolean;
 }
 
 export function generateJWT(user: any, twoFactorVerified: boolean = true): string {
@@ -94,13 +93,6 @@ export async function getCurrentUser(request: Request): Promise<User | null> {
   return getCurrentUserFromRequest(request as NextRequest);
 }
 
-export function hasRole(userRole: string, allowedRoles: string[]): boolean {
-  if (Array.isArray(allowedRoles)) {
-    return allowedRoles.includes(userRole);
-  }
-  return userRole === allowedRoles;
-}
-
 export async function getCurrentUserFromRequest(request: NextRequest): Promise<User | null> {
   try {
     // Try to get token from cookie first, then Authorization header
@@ -142,12 +134,11 @@ export async function getCurrentUserFromRequest(request: NextRequest): Promise<U
 
     return {
       id: user.id,
-      email: user.email ?? "",
-      name: user.name ?? "",
+      email: user.email,
+      name: user.name,
       role: user.role,
       twoFactorEnabled: user.twoFactorEnabled,
-      twoFactorSecret: user.totpSecret || undefined,
-      twoFactorVerified: payload.twoFactorVerified
+      twoFactorSecret: user.totpSecret || undefined
     };
   } catch (error) {
     console.error('Error getting current user:', error);
@@ -215,12 +206,11 @@ export async function authenticateUser(email: string, password: string): Promise
 
     return {
       id: user.id,
-      email: user.email ?? "",
-      name: user.name ?? "",
+      email: user.email,
+      name: user.name,
       role: user.role,
       twoFactorEnabled: user.twoFactorEnabled,
-      twoFactorSecret: user.totpSecret || undefined,
-      twoFactorVerified: false
+      twoFactorSecret: user.totpSecret || undefined
     };
   } catch (error) {
     console.error('Error authenticating user:', error);

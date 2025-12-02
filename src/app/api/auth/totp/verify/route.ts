@@ -1,16 +1,11 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { cookies } from "next/headers";
-import { verifyJWT, generateJWT, verifyTotpCode } from "@/lib/auth";
-import { TotpVerifySchema } from "@/lib/validations/auth";
-import { AuditLogger } from "@/lib/audit";
-import {
-  twoFactorLimiter,
-  handleFailedLogin,
-  handleSuccessfulLogin,
-  getClientIP,
-  getUserAgent,
-} from "@/lib/rateLimit";
+// src/app/api/auth/totp/verify/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentUserFromRequest } from '@/lib/auth';
+import { verifyTotpCode } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { AuditLogger } from '@/lib/audit';
+import { getClientIP, getUserAgent } from '@/lib/rateLimit';
+import { TotpVerifySchema } from '@/lib/validations/auth';
 
 export async function POST(req: Request) {
   try {
