@@ -83,7 +83,9 @@ export async function POST(req: NextRequest) {
     const token = generateJWT(user, true);
 
     const isProd = process.env.NODE_ENV === "production";
-    cookies().set("token", token, {
+    
+    const cookiesStore = await cookies();
+    cookiesStore.set("token", token, {
       httpOnly: true,
       sameSite: "strict",
       secure: isProd,
@@ -101,6 +103,7 @@ export async function POST(req: NextRequest) {
         twoFactorEnabled: user.twoFactorEnabled,
       },
     });
+
   } catch (error) {
     console.error("[/api/auth/login] error:", error);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
