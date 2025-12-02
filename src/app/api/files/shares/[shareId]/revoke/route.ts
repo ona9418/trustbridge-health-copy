@@ -55,7 +55,7 @@ export async function DELETE(
       },
     });
 
-    await AuditLogger.logFileShareRevoke(
+    await AuditLogger.logShareRevoke(
       user.id,
       share.fileId,
       share.granteeId,

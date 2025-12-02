@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { shareFile, getAdminUsers, AdminUser } from '@/lib/api-client';
+import { shareFile, getAdminUsers } from '@/lib/api-client';
 
 interface ShareFileModalProps {
   fileId: string;
@@ -34,42 +34,26 @@ export default function ShareFileModal({ fileId, onClose, onSuccess }: ShareFile
       setLoading(true);
       setError('');
       
-      // Try to get providers first (for patients)
+      // Try to get providers first
       try {
-        const response = await fetch('/api/users/providers', {
-          credentials: 'include',
-        });
+        const response = await fetch('/api/users/providers');
         if (response.ok) {
           const data = await response.json();
           setUsers(data.providers || []);
           setLoading(false);
           return;
         }
-      } catch (err) {
-        // Fall through to admin users endpoint
-      }
+      } catch (err) {}
 
-      // Fallback to admin users endpoint (for admins)
-      try {
-        const response = await getAdminUsers({ pageSize: 100, role: 'PROVIDER' });
-        setUsers(response.data.map(u => ({
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          role: u.role,
-        })));
-      } catch (err: any) {
-        // If that fails, try getting all users
-        const response = await getAdminUsers({ pageSize: 100 });
-        // Filter to only providers
-        const providers = response.data.filter(u => u.role === 'PROVIDER');
-        setUsers(providers.map(u => ({
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          role: u.role,
-        })));
-      }
+      // Fallback to admin users endpoint
+      const response = await getAdminUsers({ pageSize: 100 });
+      const providers = response.data.filter(u => u.role === 'PROVIDER');
+      setUsers(providers.map(u => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role,
+      })));
     } catch (err: any) {
       setError(err.message || 'Failed to load providers');
     } finally {
@@ -82,18 +66,11 @@ export default function ShareFileModal({ fileId, onClose, onSuccess }: ShareFile
       setError('Please select a provider');
       return;
     }
-
     try {
       setSharing(true);
       setError('');
       setSuccess('');
-      
-      await shareFile({
-        fileId,
-        granteeId: selectedUserId,
-        canDownload: true,
-      });
-      
+      await shareFile({ fileId, granteeId: selectedUserId, canDownload: true });
       setSuccess('File shared successfully!');
       setTimeout(() => {
         onClose();
@@ -107,56 +84,22 @@ export default function ShareFileModal({ fileId, onClose, onSuccess }: ShareFile
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '1rem',
-      }}
-      onClick={onClose}
-    >
-      <div
-        className="card"
-        style={{ width: '100%', maxWidth: '500px', maxHeight: '80vh', overflow: 'auto' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Share File with Provider</h2>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              fontSize: '1.5rem',
-              cursor: 'pointer',
-              color: '#6b7280',
-              padding: '0.25rem',
-              lineHeight: 1,
-            }}
-          >
-            ×
-          </button>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="card modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">Share File with Provider</h2>
+          <button onClick={onClose} className="modal-close">×</button>
         </div>
 
         {loading ? (
-          <div style={{ textAlign: 'center', padding: '2rem' }}>
+          <div className="text-center" style={{ padding: '2rem' }}>
             <div className="spinner" style={{ margin: '0 auto' }}></div>
-            <p style={{ marginTop: '1rem', color: '#6b7280' }}>Loading providers...</p>
+            <p className="mt-4 text-gray">Loading providers...</p>
           </div>
         ) : (
           <>
             <div className="form-group">
-              <label className="form-label" htmlFor="user">
-                Select Provider
-              </label>
+              <label className="form-label" htmlFor="user">Select Provider</label>
               <select
                 id="user"
                 className="form-input"
@@ -171,17 +114,12 @@ export default function ShareFileModal({ fileId, onClose, onSuccess }: ShareFile
                   </option>
                 ))}
               </select>
-              {users.length === 0 && !loading && (
-                <p style={{ marginTop: '0.5rem', color: '#6b7280', fontSize: '0.875rem' }}>
-                  No providers available. Please contact an administrator.
-                </p>
-              )}
             </div>
 
             {error && <div className="error-message">{error}</div>}
             {success && <div className="success-message">{success}</div>}
 
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+            <div className="flex-end mt-4">
               <button className="btn btn-secondary btn-sm" onClick={onClose} disabled={sharing}>
                 Cancel
               </button>
@@ -190,14 +128,7 @@ export default function ShareFileModal({ fileId, onClose, onSuccess }: ShareFile
                 onClick={handleShare}
                 disabled={!selectedUserId || sharing || users.length === 0}
               >
-                {sharing ? (
-                  <>
-                    <span className="spinner" style={{ width: '14px', height: '14px', marginRight: '0.5rem' }}></span>
-                    Sharing...
-                  </>
-                ) : (
-                  'Share'
-                )}
+                {sharing ? 'Sharing...' : 'Share'}
               </button>
             </div>
           </>

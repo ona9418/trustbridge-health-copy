@@ -1,7 +1,7 @@
 // middleware.ts
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { verifyJWT } from '@/lib/auth';
+import { verifyJWT } from '@/lib/jwt';
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -38,7 +38,7 @@ export function middleware(req: NextRequest) {
     try {
       const payload = verifyJWT(token);
       
-      //Check if payload is exists before accessing its properties
+      // Check if payload exists before accessing its properties
       if (!payload) {
         return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
       }

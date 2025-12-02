@@ -17,7 +17,6 @@ export default function Setup2FAPage() {
   const [step, setStep] = useState<'enroll' | 'verify'>('enroll');
 
   useEffect(() => {
-    // Enroll in 2FA on mount
     enrollTotp()
       .then((response) => {
         setQrCodeUrl(response.qrCodeUrl);
@@ -50,53 +49,48 @@ export default function Setup2FAPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
-      <div className="card" style={{ width: '100%', maxWidth: '500px' }}>
-        <h1 style={{ marginBottom: '1.5rem', fontSize: '1.875rem', fontWeight: 'bold', textAlign: 'center' }}>
-          Setup Two-Factor Authentication
-        </h1>
+    <div className="page-center">
+      <div className="card auth-card auth-card-lg">
+        <h1 className="page-title">Setup Two-Factor Authentication</h1>
 
         {step === 'enroll' && (
-          <div style={{ textAlign: 'center' }}>
+          <div className="text-center">
             <div>Loading QR code...</div>
           </div>
         )}
 
         {step === 'verify' && (
           <>
-            <div style={{ marginBottom: '1.5rem' }}>
-              <p style={{ marginBottom: '1rem', color: '#6b7280' }}>
+            <div className="mb-6">
+              <p className="mb-4 text-gray">
                 1. Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
               </p>
               {qrCodeUrl && (
-                <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                  <img src={qrCodeUrl} alt="QR Code" style={{ maxWidth: '100%', border: '1px solid #d1d5db', borderRadius: '8px' }} />
+                <div className="text-center mb-4">
+                  <img src={qrCodeUrl} alt="QR Code" className="qr-image" />
                 </div>
               )}
-              <p style={{ marginBottom: '1rem', color: '#6b7280' }}>
-                2. Or enter this secret manually: <code style={{ background: '#f3f4f6', padding: '0.25rem 0.5rem', borderRadius: '4px' }}>{secret}</code>
+              <p className="mb-4 text-gray">
+                2. Or enter this secret manually: <code className="code-snippet">{secret}</code>
               </p>
-              <p style={{ marginBottom: '1rem', color: '#6b7280' }}>
+              <p className="mb-4 text-gray">
                 3. Enter the 6-digit code from your app to verify:
               </p>
             </div>
 
             <form onSubmit={handleVerify}>
               <div className="form-group">
-                <label className="form-label" htmlFor="totpCode">
-                  2FA Code
-                </label>
+                <label className="form-label" htmlFor="totpCode">2FA Code</label>
                 <input
                   id="totpCode"
                   type="text"
-                  className="form-input"
+                  className="form-input input-totp"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
                   maxLength={6}
                   required
                   disabled={loading}
-                  style={{ textAlign: 'center', fontSize: '1.5rem', letterSpacing: '0.5rem' }}
                 />
               </div>
 
@@ -105,8 +99,7 @@ export default function Setup2FAPage() {
 
               <button
                 type="submit"
-                className="btn btn-primary"
-                style={{ width: '100%', marginTop: '1rem' }}
+                className="btn btn-primary w-full mt-4"
                 disabled={loading || totpCode.length !== 6}
               >
                 {loading ? 'Verifying...' : 'Verify & Enable 2FA'}
@@ -114,16 +107,14 @@ export default function Setup2FAPage() {
             </form>
 
             {backupCodes.length > 0 && (
-              <div style={{ marginTop: '1.5rem', padding: '1rem', background: '#fef3c7', borderRadius: '6px' }}>
-                <p style={{ fontWeight: 'bold', marginBottom: '0.5rem' }}>⚠️ Save these backup codes:</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', fontFamily: 'monospace' }}>
+              <div className="backup-codes-box">
+                <p className="font-bold mb-2">⚠️ Save these backup codes:</p>
+                <div className="backup-grid">
                   {backupCodes.map((code, i) => (
-                    <div key={i} style={{ padding: '0.25rem', background: 'white', borderRadius: '4px', textAlign: 'center' }}>
-                      {code}
-                    </div>
+                    <div key={i} className="backup-item">{code}</div>
                   ))}
                 </div>
-                <p style={{ marginTop: '0.5rem', fontSize: '0.875rem', color: '#92400e' }}>
+                <p className="mt-2 text-sm" style={{ color: '#92400e' }}>
                   Store these in a safe place. You can use them to access your account if you lose your device.
                 </p>
               </div>
@@ -134,6 +125,3 @@ export default function Setup2FAPage() {
     </div>
   );
 }
-
-
-

@@ -297,6 +297,7 @@ export default function AdminDashboard() {
                     setPage(1);
                   }}
                   style={{ minWidth: '150px' }}
+                  aria-label="Filter by role"
                 >
                   <option value="ALL">All Roles</option>
                   <option value="PATIENT">Patient</option>

@@ -1,22 +1,14 @@
-import jwt from 'jsonwebtoken';
+// src/lib/auth.ts
 import bcrypt from 'bcryptjs';
 import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import { NextRequest } from 'next/server';
 import { prisma } from './prisma';
+import { generateJWT, verifyJWT, JWTPayload } from './jwt';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
-
-export interface JWTPayload {
-  sub: string;
-  email: string;
-  name: string;
-  role: string;
-  twoFactorEnabled: boolean;
-  twoFactorVerified: boolean;
-  iat?: number;
-  exp?: number;
-}
+// Re-export for use in other parts of the app (API routes, etc.)
+export { generateJWT, verifyJWT };
+export type { JWTPayload };
 
 export interface User {
   id: string;
@@ -25,28 +17,14 @@ export interface User {
   role: string;
   twoFactorEnabled: boolean;
   twoFactorSecret?: string;
-  twoFactorVerified?: boolean;
 }
 
-export function generateJWT(user: any, twoFactorVerified: boolean = true): string {
-  const payload: Omit<JWTPayload, 'iat' | 'exp'> = {
-    sub: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    twoFactorEnabled: user.twoFactorEnabled,
-    twoFactorVerified: twoFactorVerified,
-  };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+export function hasRole(userRole: string, requiredRole: string): boolean {
+  if (userRole === 'ADMIN') return true; // Admins have all permissions
+  if (requiredRole === 'PROVIDER' && userRole === 'PROVIDER') return true;
+  return userRole === requiredRole;
 }
 
-export function verifyJWT(token: string): JWTPayload | null {
-  try {
-    return jwt.verify(token, JWT_SECRET) as JWTPayload;
-  } catch {
-    return null;
-  }
-}
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 12);
@@ -94,13 +72,6 @@ export async function getCurrentUser(request: Request): Promise<User | null> {
   return getCurrentUserFromRequest(request as NextRequest);
 }
 
-export function hasRole(userRole: string, allowedRoles: string[]): boolean {
-  if (Array.isArray(allowedRoles)) {
-    return allowedRoles.includes(userRole);
-  }
-  return userRole === allowedRoles;
-}
-
 export async function getCurrentUserFromRequest(request: NextRequest): Promise<User | null> {
   try {
     // Try to get token from cookie first, then Authorization header
@@ -142,12 +113,11 @@ export async function getCurrentUserFromRequest(request: NextRequest): Promise<U
 
     return {
       id: user.id,
-      email: user.email ?? "",
-      name: user.name ?? "",
+      email: user.email!, // Non-null assertion based on schema
+      name: user.name!,   // Non-null assertion based on schema
       role: user.role,
       twoFactorEnabled: user.twoFactorEnabled,
-      twoFactorSecret: user.totpSecret || undefined,
-      twoFactorVerified: payload.twoFactorVerified
+      twoFactorSecret: user.totpSecret || undefined
     };
   } catch (error) {
     console.error('Error getting current user:', error);
@@ -215,12 +185,11 @@ export async function authenticateUser(email: string, password: string): Promise
 
     return {
       id: user.id,
-      email: user.email ?? "",
-      name: user.name ?? "",
+      email: user.email!,
+      name: user.name!,
       role: user.role,
       twoFactorEnabled: user.twoFactorEnabled,
-      twoFactorSecret: user.totpSecret || undefined,
-      twoFactorVerified: false
+      twoFactorSecret: user.totpSecret || undefined
     };
   } catch (error) {
     console.error('Error authenticating user:', error);

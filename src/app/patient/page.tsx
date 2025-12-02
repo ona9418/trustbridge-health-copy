@@ -152,8 +152,4 @@ export default function PatientDashboard() {
       )}
     </div>
   );
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> d6d2e2b (working on merging)
